@@ -1,6 +1,8 @@
 name: Automation 6 Operations Checks
 
 on:
+  pull_request:
+    branches: [codex/automation-6-infrastructure]
   workflow_dispatch:
   schedule:
     - cron: "17 3 * * 1"
@@ -21,6 +23,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --include=dev --ignore-scripts
       - name: Test infrastructure
         run: node --test
       - name: Validate worker schedule without execution
@@ -33,8 +38,34 @@ jobs:
         run: node src/visual-gate-cli.mjs --matrix fixtures/visual/known-failure.json || test $? -eq 1
       - name: Validate deployed-versus-branch comparison without live capture
         run: node src/deployed-branch-compare-cli.mjs
-      - name: Run read-only checks
-        run: node src/cli.mjs --config config/targets.example.json
+      - name: Verify configured live targets and run read-only checks
+        if: github.event_name != 'pull_request'
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+
+          const path = 'config/targets.live.json';
+          try {
+            const { targets, commands = [] } = JSON.parse(readFileSync(path, 'utf8'));
+            if (!Array.isArray(targets) || targets.length === 0 || !Array.isArray(commands) || commands.length) {
+              throw new Error('Expected live targets and no executable commands.');
+            }
+            const owners = new Set(['mycalctools.net', 'mycalendartools.net', 'wheelnamepicker.com.au',
+              'ascensiondigitalgroup.com', 'raven-sharp.com']);
+            for (const target of targets) {
+              const url = new URL(target.url);
+              const host = url.hostname;
+              if (url.protocol !== 'https:' || url.username || url.password || url.port ||
+                  ![...owners].some(owner => host === owner || host.endsWith('.' + owner))) {
+                throw new Error('Expected an HTTPS target on an approved ADG domain.');
+              }
+            }
+          } catch {
+            console.error('::error title=Live coverage not configured::Add a reviewed config/targets.live.json with real ADG targets and no executable commands. Example targets are not live evidence.');
+            process.exit(1);
+          }
+          NODE
+          node src/cli.mjs --config config/targets.live.json
       - name: Upload structured evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -43,3 +74,4 @@ jobs:
           path: artifacts/runs/
           if-no-files-found: warn
           retention-days: 30
+
