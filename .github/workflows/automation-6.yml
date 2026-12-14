@@ -21,6 +21,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install locked dependencies for visual comparisons
+        run: npm ci --ignore-scripts --include=dev
       - name: Test infrastructure
         run: node --test
       - name: Validate worker schedule without execution
@@ -33,7 +35,7 @@ jobs:
         run: node src/visual-gate-cli.mjs --matrix fixtures/visual/known-failure.json || test $? -eq 1
       - name: Validate deployed-versus-branch comparison without live capture
         run: node src/deployed-branch-compare-cli.mjs
-      - name: Run read-only checks
+      - name: Run example configuration smoke test (no portfolio coverage)
         run: node src/cli.mjs --config config/targets.example.json
       - name: Upload structured evidence
         if: always()
