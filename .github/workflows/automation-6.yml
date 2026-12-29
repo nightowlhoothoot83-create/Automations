@@ -3,9 +3,14 @@ name: Automation 6 Operations Checks
 on:
   pull_request:
     branches: [codex/automation-6-infrastructure]
+  # Canonical weekly schedule: ascension-automation-hub/.github/workflows/automation-6.yml.
+  # This compatibility repository retains offline/manual validation only.
   workflow_dispatch:
-  schedule:
-    - cron: "17 3 * * 1"
+    inputs:
+      check_live_targets:
+        description: "Read-only validation of explicitly configured ADG targets"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -39,7 +44,7 @@ jobs:
       - name: Validate deployed-versus-branch comparison without live capture
         run: node src/deployed-branch-compare-cli.mjs
       - name: Verify configured live targets and run read-only checks
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'workflow_dispatch' && inputs.check_live_targets
         run: |
           node --input-type=module <<'NODE'
           import { readFileSync } from 'node:fs';
